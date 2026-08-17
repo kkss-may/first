@@ -1,0 +1,596 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>合成大丑照</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:linear-gradient(135deg,#1a1a2e,#16213e);color:#fff;overflow:hidden;user-select:none;-webkit-user-select:none}
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px}
+.hidden{display:none!important}
+
+/* 开始界面 */
+#uploadScreen{overflow-y:auto;justify-content:flex-start;padding-top:24px}
+.title{font-size:30px;font-weight:800;background:linear-gradient(90deg,#f857a6,#ffd166);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:2px}
+.sub{font-size:12px;color:#9aa;line-height:1.6;margin:8px 0 16px;text-align:center}
+#previewRow{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;max-width:340px;margin-bottom:18px}
+.pv{position:relative;width:42px;height:42px;border-radius:50%;overflow:hidden;border:2px solid #445}
+.pv img{width:100%;height:100%;object-fit:cover;display:block}
+.pv .lv{position:absolute;bottom:0;right:0;background:rgba(0,0,0,.7);color:#fff;font-size:9px;padding:0 4px;border-radius:6px 0 0 0}
+.btn{background:linear-gradient(135deg,#f857a6,#ff5828);color:#fff;border:none;padding:12px 34px;border-radius:26px;font-size:16px;font-weight:700;cursor:pointer;box-shadow:0 4px 18px rgba(248,87,166,.45)}
+.btn:disabled{opacity:.35;cursor:not-allowed;box-shadow:none}
+.btn.ghost{background:transparent;border:2px solid #556;box-shadow:none}
+
+/* 游戏界面 */
+#gameScreen{padding:0}
+#hud{position:fixed;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:8px 14px;z-index:10;background:linear-gradient(180deg,rgba(0,0,0,.5),transparent)}
+.hud-box{text-align:center}
+.hud-box .label{font-size:10px;color:#9aa;letter-spacing:1px}
+.hud-box .val{font-size:18px;font-weight:800}
+#nextPreview{width:30px;height:30px;border-radius:50%;overflow:hidden;border:2px solid #fff;margin:2px auto 0}
+#nextPreview img{width:100%;height:100%;object-fit:cover}
+#gameCanvas{background:linear-gradient(180deg,#2a2d4a,#1a1c30);touch-action:none;display:block;border-radius:6px;box-shadow:0 8px 40px rgba(0,0,0,.5)}
+#tip{position:fixed;bottom:8px;left:0;right:0;text-align:center;font-size:11px;color:#7889a8;z-index:5}
+
+/* 胜利界面 */
+#winScreen{background:radial-gradient(circle at 50% 40%,rgba(248,87,166,.25),rgba(0,0,0,.9))}
+.win-content{display:flex;flex-direction:column;align-items:center;gap:14px;animation:rise .5s ease}
+@keyframes rise{from{transform:translateY(40px);opacity:0}to{transform:translateY(0);opacity:1}}
+#winScreen h1{font-size:30px;background:linear-gradient(90deg,#ffd166,#f857a6);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;animation:pop .6s}
+@keyframes pop{0%{transform:scale(0)}70%{transform:scale(1.2)}100%{transform:scale(1)}}
+#posterCanvas{width:280px;height:360px;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+.win-text{font-size:14px;color:#fcd;text-align:center;line-height:1.6}
+.btn-row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+
+/* 失败界面 */
+#overScreen{background:rgba(10,10,20,.92)}
+.over-content{display:flex;flex-direction:column;align-items:center;gap:20px}
+#overScreen h1{font-size:30px;color:#f857a6}
+.over-stat{font-size:13px;color:#bcc}
+.btn-row{display:flex;gap:12px}
+
+/* 礼花 */
+.confetti{position:fixed;width:9px;height:14px;pointer-events:none;z-index:100;border-radius:2px}
+</style>
+</head>
+<body>
+
+<!-- 开始界面 -->
+<div id="uploadScreen" class="screen">
+  <div class="title">合成大丑照</div>
+  <p class="sub">Lv1轻微丑 → Lv7终极丑照<br>两颗同等级球相撞即可合成更高一级</p>
+  <div id="previewRow"></div>
+  <button id="startBtn" class="btn">开始游戏</button>
+</div>
+
+<!-- 游戏界面 -->
+<div id="gameScreen" class="screen hidden">
+  <div id="hud">
+    <div class="hud-box"><div class="label">分数</div><div class="val" id="score">0</div></div>
+    <div class="hud-box"><div class="label">下一个</div><div id="nextPreview"></div></div>
+    <div class="hud-box"><div class="label">目标</div><div class="val">Lv7</div></div>
+  </div>
+  <canvas id="gameCanvas"></canvas>
+  <div id="tip">拖动球体到合适位置，松手即可下落</div>
+</div>
+
+<!-- 胜利界面 -->
+<div id="winScreen" class="screen hidden">
+  <div class="win-content">
+    <h1>🎉 通关成功！</h1>
+    <canvas id="posterCanvas" width="560" height="720"></canvas>
+    <p class="win-text">终极丑照已合成！<br>你成功登顶丑照之王 👑</p>
+    <div class="btn-row">
+      <button id="saveBtn" class="btn">保存到相册</button>
+      <button id="restartBtn" class="btn ghost">再玩一次</button>
+    </div>
+  </div>
+</div>
+
+<!-- 失败界面 -->
+<div id="overScreen" class="screen hidden">
+  <div class="over-content">
+    <h1>😢 游戏结束</h1>
+    <p class="over-stat">丑照溢出容器了！<br>本次得分：<b id="overScore">0</b></p>
+    <button id="retryBtn" class="btn">再试一次</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/matter-js@0.19.0/build/matter.min.js"></script>
+<script>
+(function(){
+"use strict";
+var Matter = window.Matter;
+var Engine = Matter.Engine, Bodies = Matter.Bodies, Body = Matter.Body, Composite = Matter.Composite, Events = Matter.Events;
+
+/* ===== 配置 ===== */
+var GW = 420, GH = 640;            // 逻辑画布尺寸
+var WALL = 16;                      // 墙厚
+var DANGER_Y = 96;                 // 失败警戒线
+var DROP_Y = 64;                   // 预览球Y
+var RADII = [40,50,63,78,96,116,140]; // 7级半径，最小直径80px
+var MAX_LV = 7;
+var SPAWN_MAX = 4;                 // 随机生成最高等级
+
+/* ===== DOM ===== */
+var canvas = document.getElementById('gameCanvas');
+var ctx = canvas.getContext('2d');
+var uploadScreen = document.getElementById('uploadScreen');
+var gameScreen = document.getElementById('gameScreen');
+var winScreen = document.getElementById('winScreen');
+var overScreen = document.getElementById('overScreen');
+var scoreEl = document.getElementById('score');
+var nextPreviewEl = document.getElementById('nextPreview');
+var overScoreEl = document.getElementById('overScore');
+
+/* 画布分辨率 */
+var dpr = Math.min(window.devicePixelRatio||1, 2);
+canvas.width = GW*dpr; canvas.height = GH*dpr;
+ctx.scale(dpr,dpr);
+
+function fitCanvas(){
+  var maxW = window.innerWidth - 8;
+  var maxH = window.innerHeight - 70;
+  var s = Math.min(maxW/GW, maxH/GH);
+  canvas.style.width = (GW*s)+'px';
+  canvas.style.height = (GH*s)+'px';
+}
+window.addEventListener('resize', fitCanvas);
+fitCanvas();
+
+/* ===== 物理引擎 ===== */
+var engine = Engine.create();
+engine.gravity.y = 1.1;
+var world = engine.world;
+var floor = Bodies.rectangle(GW/2, GH+WALL/2, GW+WALL*2, WALL, {isStatic:true, friction:0.4});
+var lWall = Bodies.rectangle(-WALL/2, GH/2, WALL, GH*2, {isStatic:true});
+var rWall = Bodies.rectangle(GW+WALL/2, GH/2, WALL, GH*2, {isStatic:true});
+Composite.add(world, [floor, lWall, rWall]);
+
+/* ===== 状态 ===== */
+var photos = [];        // 7张Image对象
+var photoData = [];     // dataURL（海报用）
+var balls = [];         // 物理球体数组
+var effects = [];       // 合成特效
+var confettiParticles = [];
+var previewX = GW/2;
+var currentLevel = 1;
+var nextLevel = 1;
+var canDrop = true;
+var dropCD = 0;
+var score = 0;
+var overflowT = 0;
+var gameActive = false;
+var won = false;
+
+function randLevel(){
+  var r = Math.random();
+  if(r<0.40) return 1;
+  if(r<0.72) return 2;
+  if(r<0.92) return 3;
+  return 4;
+}
+
+/* ===== 创建球体 ===== */
+function createBall(level, x, y, fromMerge){
+  var r = RADII[level-1];
+  var ball = Bodies.circle(x, y, r, {
+    restitution: 0.28,
+    friction: 0.18,
+    frictionStatic: 0.35,
+    density: 0.0012,
+    slop: 0.02,
+    label:'ball'
+  });
+  ball.gameLevel = level;
+  ball.merging = false;
+  ball.spawnT = fromMerge ? 0.25 : 0;
+  ball.squash = 0;
+  ball.squashDir = {x:0,y:1};
+  if(fromMerge){ Body.setVelocity(ball, {x:(Math.random()-0.5)*1.5, y:-3}); }
+  Composite.add(world, ball);
+  balls.push(ball);
+  return ball;
+}
+
+/* ===== 碰撞合成 ===== */
+Events.on(engine, 'collisionStart', function(evt){
+  var pairs = evt.pairs;
+  for(var i=0;i<pairs.length;i++){
+    var p = pairs[i];
+    var a = p.bodyA, b = p.bodyB;
+    // 挤压效果
+    applySquash(a, b, p);
+    applySquash(b, a, p);
+    if(a.label==='ball' && b.label==='ball' && !a.merging && !b.merging){
+      if(a.gameLevel===b.gameLevel && a.gameLevel<MAX_LV){
+        a.merging = true; b.merging = true;
+        var mx = (a.position.x+b.position.x)/2;
+        var my = (a.position.y+b.position.y)/2;
+        var lv = a.gameLevel;
+        removeBall(a); removeBall(b);
+        createBall(lv+1, mx, my, true);
+        effects.push({x:mx, y:my, r:RADII[lv]*0.4, max:RADII[lv]*1.7, a:1, lv:lv+1});
+        score += lv*10;
+        scoreEl.textContent = score;
+        if(lv+1>=MAX_LV){ win(); }
+      }
+    }
+  }
+});
+
+function applySquash(self, other, pair){
+  if(self.label!=='ball') return;
+  var rel = Math.abs(self.velocity.y)+Math.abs(self.velocity.x);
+  if(rel<1.2) return;
+  var n = (pair.collision && pair.collision.normal) || {x:0,y:1};
+  var depth = (pair.collision && pair.collision.depth) || 4;
+  var impact = Math.min(depth/14, 0.16);
+  if(impact>self.squash){
+    self.squash = impact;
+    self.squashDir = {x:n.x, y:n.y};
+  }
+}
+
+function removeBall(ball){
+  Composite.remove(world, ball);
+  var idx = balls.indexOf(ball);
+  if(idx>=0) balls.splice(idx,1);
+}
+
+/* ===== 下落 ===== */
+function dropBall(){
+  if(!canDrop || !gameActive) return;
+  var r = RADII[currentLevel-1];
+  var x = Math.max(r, Math.min(GW-r, previewX));
+  createBall(currentLevel, x, DROP_Y, false);
+  canDrop = false;
+  dropCD = 450;
+  currentLevel = nextLevel;
+  nextLevel = randLevel();
+  updateNextPreview();
+}
+
+function updateNextPreview(){
+  nextPreviewEl.innerHTML = '';
+  var img = photos[nextLevel-1];
+  if(img){
+    var im = document.createElement('img');
+    im.src = img.src;
+    nextPreviewEl.appendChild(im);
+  }
+}
+
+/* ===== 指针交互 ===== */
+function pointerX(e){
+  var rect = canvas.getBoundingClientRect();
+  return (e.clientX - rect.left)/rect.width * GW;
+}
+canvas.addEventListener('pointermove', function(e){ previewX = pointerX(e); });
+canvas.addEventListener('pointerdown', function(e){ previewX = pointerX(e); });
+canvas.addEventListener('pointerup', dropBall);
+
+/* ===== 通关/失败 ===== */
+function win(){
+  gameActive = false; won = true;
+  setTimeout(function(){
+    gameScreen.classList.add('hidden');
+    winScreen.classList.remove('hidden');
+    drawPoster();
+    launchConfetti();
+  }, 700);
+}
+function gameOver(){
+  if(!gameActive) return;
+  gameActive = false;
+  overScoreEl.textContent = score;
+  setTimeout(function(){
+    gameScreen.classList.add('hidden');
+    overScreen.classList.remove('hidden');
+  }, 250);
+}
+
+/* ===== 胜利海报 ===== */
+function drawPoster(){
+  var pc = document.getElementById('posterCanvas');
+  var p = pc.getContext('2d');
+  var W = pc.width, H = pc.height;
+  // 背景
+  var g = p.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#f857a6'); g.addColorStop(0.5,'#ff5828'); g.addColorStop(1,'#7b2ff7');
+  p.fillStyle = g; p.fillRect(0,0,W,H);
+  // 装饰圆点
+  p.fillStyle = 'rgba(255,255,255,.12)';
+  for(var i=0;i<26;i++){
+    p.beginPath();
+    p.arc(Math.random()*W, Math.random()*H, Math.random()*36+8, 0, Math.PI*2);
+    p.fill();
+  }
+  // 顶部标题条
+  p.fillStyle = 'rgba(0,0,0,.25)';
+  p.fillRect(0,30,W,52);
+  p.fillStyle = '#fff';
+  p.font = 'bold 34px sans-serif';
+  p.textAlign = 'center';
+  p.fillText('合 成 大 丑 照', W/2, 64);
+  // 照片圆
+  var cx=W/2, cy=320, R=180;
+  p.save();
+  p.beginPath(); p.arc(cx,cy,R,0,Math.PI*2); p.clip();
+  var img = photos[6];
+  if(img){
+    var ir = Math.max(R*2/img.width, R*2/img.height);
+    var iw = img.width*ir, ih = img.height*ir;
+    p.drawImage(img, cx-iw/2, cy-ih/2, iw, ih);
+  }
+  p.restore();
+  // 白边
+  p.lineWidth = 10; p.strokeStyle = '#fff';
+  p.beginPath(); p.arc(cx,cy,R,0,Math.PI*2); p.stroke();
+  p.lineWidth = 4; p.strokeStyle = '#ffd166';
+  p.beginPath(); p.arc(cx,cy,R+7,0,Math.PI*2); p.stroke();
+  // 文案
+  p.fillStyle = '#fff';
+  p.font = 'bold 40px sans-serif';
+  p.fillText('终极丑照达成', W/2, 580);
+  p.font = '22px sans-serif';
+  p.fillStyle = '#ffe9c2';
+  p.fillText('我成功合成了等级7丑照之王', W/2, 620);
+  p.font = '16px sans-serif';
+  p.fillStyle = 'rgba(255,255,255,.8)';
+  p.fillText('得分 '+score+' · 2026', W/2, 670);
+}
+
+function savePoster(){
+  var pc = document.getElementById('posterCanvas');
+  try{
+    var url = pc.toDataURL('image/png');
+    var a = document.createElement('a');
+    a.download = '终极丑照.png';
+    a.href = url;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }catch(e){ alert('保存失败，请重试'); }
+}
+
+/* ===== 礼花 ===== */
+function launchConfetti(){
+  var colors = ['#f857a6','#ff5828','#ffd166','#00e0ff','#7fff00','#9b59b6'];
+  for(var i=0;i<70;i++){
+    (function(i){
+      var el = document.createElement('div');
+      el.className = 'confetti';
+      el.style.background = colors[i%colors.length];
+      el.style.left = (Math.random()*100)+'vw';
+      el.style.top = '-30px';
+      el.style.transform = 'rotate('+(Math.random()*360)+'deg)';
+      var dur = 2+Math.random()*2.2;
+      el.style.transition = 'top '+dur+'s linear, transform '+dur+'s linear, opacity .4s';
+      document.body.appendChild(el);
+      requestAnimationFrame(function(){
+        el.style.top = '105vh';
+        el.style.transform = 'rotate('+(Math.random()*900)+'deg)';
+      });
+      setTimeout(function(){ el.remove(); }, dur*1000+500);
+    })(i);
+  }
+}
+
+/* ===== 渲染 ===== */
+function render(){
+  ctx.clearRect(0,0,GW,GH);
+  // 警戒线
+  ctx.strokeStyle = 'rgba(248,87,166,.35)';
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([8,6]);
+  ctx.beginPath();
+  ctx.moveTo(0, DANGER_Y); ctx.lineTo(GW, DANGER_Y);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // 球体
+  for(var i=0;i<balls.length;i++) drawBall(balls[i]);
+
+  // 合成特效
+  for(i=0;i<effects.length;i++){
+    var e = effects[i];
+    ctx.strokeStyle = 'rgba(255,215,0,'+e.a+')';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(e.x,e.y,e.r,0,Math.PI*2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,'+(e.a*0.6)+')';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(e.x,e.y,e.r*0.6,0,Math.PI*2); ctx.stroke();
+  }
+
+  // 预览球
+  if(gameActive && canDrop){
+    var r = RADII[currentLevel-1];
+    var x = Math.max(r, Math.min(GW-r, previewX));
+    ctx.globalAlpha = 0.9;
+    drawBallPhoto(x, DROP_Y, r, currentLevel, 1);
+    ctx.globalAlpha = 1;
+    // 瞄准线
+    ctx.strokeStyle = 'rgba(255,255,255,.18)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4,6]);
+    ctx.beginPath(); ctx.moveTo(x, DROP_Y+r); ctx.lineTo(x, GH-4); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+}
+
+function drawBall(ball){
+  var r = RADII[ball.gameLevel-1];
+  var s = ball.spawnT<1 ? 0.4+ball.spawnT*0.6 : 1;
+  var sq = ball.squash;
+  var dir = ball.squashDir;
+  var sx, sy;
+  if(Math.abs(dir.y) >= Math.abs(dir.x)){
+    sx = 1 + sq*0.5; sy = 1 - sq;
+  }else{
+    sx = 1 - sq; sy = 1 + sq*0.5;
+  }
+  ctx.save();
+  ctx.translate(ball.position.x, ball.position.y);
+  ctx.rotate(ball.angle);
+  ctx.scale(s*sx, s*sy);
+  drawBallPhoto(0, 0, r, ball.gameLevel, 1);
+  ctx.restore();
+}
+
+function drawBallPhoto(x, y, r, level, alpha){
+  // 阴影
+  ctx.fillStyle = 'rgba(0,0,0,.25)';
+  ctx.beginPath(); ctx.arc(x+2, y+3, r, 0, Math.PI*2); ctx.fill();
+  // 照片
+  ctx.save();
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.clip();
+  var img = photos[level-1];
+  if(img){
+    var ir = Math.max(r*2/img.width, r*2/img.height);
+    var iw = img.width*ir, ih = img.height*ir;
+    ctx.drawImage(img, x-iw/2, y-ih/2, iw, ih);
+  }else{
+    var cols = ['#f857a6','#ff5828','#ffa500','#ffd166','#7fff00','#00e0ff','#9b59b6'];
+    ctx.fillStyle = cols[level-1] || '#888';
+    ctx.fillRect(x-r, y-r, r*2, r*2);
+  }
+  ctx.restore();
+  // 描边
+  ctx.strokeStyle = 'rgba(255,255,255,.75)';
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI*2); ctx.stroke();
+  // 高光
+  ctx.fillStyle = 'rgba(255,255,255,.18)';
+  ctx.beginPath();
+  ctx.ellipse(x-r*0.3, y-r*0.4, r*0.5, r*0.3, -0.5, 0, Math.PI*2);
+  ctx.fill();
+  // 等级徽标
+  var bx = x + r*0.62, by = y - r*0.62, br = r*0.26;
+  ctx.fillStyle = 'rgba(0,0,0,.65)';
+  ctx.beginPath(); ctx.arc(bx, by, br, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#fff';
+  ctx.font = 'bold '+Math.round(r*0.28)+'px sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(level, bx, by+0.5);
+}
+
+/* ===== 主循环 ===== */
+var lastT = performance.now();
+function loop(t){
+  var dt = Math.min(t-lastT, 33);
+  lastT = t;
+  if(gameActive){
+    Engine.update(engine, dt);
+    // 球体动画衰减
+    for(var i=0;i<balls.length;i++){
+      var b = balls[i];
+      if(b.spawnT<1) b.spawnT = Math.min(1, b.spawnT + dt/180);
+      b.squash -= dt*0.0018;
+      if(b.squash<0) b.squash = 0;
+    }
+    // 特效
+    for(i=effects.length-1;i>=0;i--){
+      var e = effects[i];
+      e.r += (e.max-e.r)*0.22;
+      e.a -= dt/420;
+      if(e.a<=0) effects.splice(i,1);
+    }
+    // 下落冷却
+    if(!canDrop){
+      dropCD -= dt;
+      if(dropCD<=0) canDrop = true;
+    }
+    // 失败判定：球体静止堆积超过警戒线
+    var overflow = false;
+    for(i=0;i<balls.length;i++){
+      var b = balls[i];
+      if(b.spawnT<1) continue;
+      if(b.position.y - RADII[b.gameLevel-1] < DANGER_Y && Math.abs(b.velocity.y)<0.7 && Math.abs(b.velocity.x)<0.7){
+        overflow = true; break;
+      }
+    }
+    if(overflow){
+      overflowT += dt;
+      if(overflowT>1800) gameOver();
+    }else{
+      overflowT = Math.max(0, overflowT-dt);
+    }
+  }
+  render();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* ===== 预加载 pic1-pic7.jpg ===== */
+var previewRowEl = document.getElementById('previewRow');
+var startBtn = document.getElementById('startBtn');
+startBtn.disabled = true;
+
+function preloadPhotos(){
+  var loaded = 0;
+  for(var lv=0; lv<7; lv++){
+    (function(lv){
+      var img = new Image();
+      img.onload = function(){
+        photos[lv] = img;
+        loaded++;
+        // 添加预览圆
+        var pv = document.createElement('div');
+        pv.className = 'pv';
+        var im = document.createElement('img');
+        im.src = img.src;
+        var tag = document.createElement('span');
+        tag.className = 'lv'; tag.textContent = (lv+1);
+        pv.appendChild(im); pv.appendChild(tag);
+        previewRowEl.appendChild(pv);
+        if(loaded>=7){ startBtn.disabled = false; }
+      };
+      img.onerror = function(){
+        // 图片缺失时用占位色块
+        photos[lv] = null;
+        loaded++;
+        if(loaded>=7){ startBtn.disabled = false; }
+      };
+      img.src = 'pic'+(lv+1)+'.jpg';
+    })(lv);
+  }
+}
+preloadPhotos();
+
+/* ===== 开始/重置 ===== */
+function startGame(){
+  // 清空球体
+  for(var i=balls.length-1;i>=0;i--) Composite.remove(world, balls[i]);
+  balls.length = 0;
+  effects.length = 0;
+  score = 0; overflowT = 0; won = false;
+  currentLevel = randLevel();
+  nextLevel = randLevel();
+  canDrop = true; dropCD = 0;
+  gameActive = true;
+  scoreEl.textContent = score;
+  updateNextPreview();
+  uploadScreen.classList.add('hidden');
+  overScreen.classList.add('hidden');
+  winScreen.classList.add('hidden');
+  gameScreen.classList.remove('hidden');
+  fitCanvas();
+}
+
+document.getElementById('startBtn').addEventListener('click', startGame);
+document.getElementById('saveBtn').addEventListener('click', savePoster);
+document.getElementById('restartBtn').addEventListener('click', startGame);
+document.getElementById('retryBtn').addEventListener('click', startGame);
+
+// 防止页面滚动
+document.addEventListener('touchmove', function(e){
+  if(gameActive) e.preventDefault();
+}, {passive:false});
+
+})();
+</script>
+</body>
+</html>
